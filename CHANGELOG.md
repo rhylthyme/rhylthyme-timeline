@@ -3,19 +3,7 @@
 All notable changes to this package are documented here. The format follows
 Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
-
-### Fixed
-- **Player buttons no longer lose clicks while a program runs.** The player
-  redrew its whole shadow tree on every tick (200 ms), replacing Pause, Stop,
-  the speed menu and every `Start:` / `Done:` step button. A click is a press
-  and a release on one element, so a press held across a tick was dropped
-  (about half of 100 ms presses, all 250 ms ones), and an open speed menu
-  closed. A tick now redraws the chart and sets the clock text in place; the
-  controls and the step buttons are replaced only when their markup changes,
-  and keyboard focus stays on the transport control that was pressed.
-
-## [2.0.0-beta.8] - unreleased
+## [2.0.0-beta.9] - 2026-12-09
 
 ### Changed
 - **Dependency arrows always curve.** `renderTimelineSvg` drew an arrow
@@ -45,6 +33,25 @@ Keep a Changelog; versions follow SemVer.
   curves ending on the node border instead of straight lines.
   `test/edges.test.js` checks the geometry, its parity with the player, and
   every arrow drawn for the corpus.
+- The player template (`player/template.html`) was re-exported from
+  rhylthyme-server: a tear-away view bar driven by the new
+  `player/floating-toolbars.js` engine, a stable view-bar orientation, the
+  platform wording for the Mac and iOS apps, and a Beta pill on the LIVE
+  badge.
+
+### Fixed
+- **Player buttons no longer lose clicks while a program runs.** The player
+  redrew its whole shadow tree on every tick (200 ms), replacing Pause, Stop,
+  the speed menu and every `Start:` / `Done:` step button. A click is a press
+  and a release on one element, so a press held across a tick was dropped
+  (about half of 100 ms presses, all 250 ms ones), and an open speed menu
+  closed. A tick now redraws the chart and sets the clock text in place; the
+  controls and the step buttons are replaced only when their markup changes,
+  and keyboard focus stays on the transport control that was pressed.
+
+## [2.0.0-beta.8] - 2026-10-11
+
+### Changed
 - **The chart key is off by default.** `renderTimelineSvg` no longer draws
   the legend (dependency, negative offset, indefinite, variable, manual,
   and the planned-vs-actual keys) unless asked: `legend: true` for the
