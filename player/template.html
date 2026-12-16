@@ -5396,8 +5396,27 @@
         //    chord however long it is (the gap between the facing bar edges
         //    is the only free corridor between adjacent rows);
         //  - same row (not a cross-track edge; kept for safety): an arch.
+        // xMin / xMax (optional): the time axis's ends. An S swings past
+        // its ends by up to 0.29 of its reach, so near an end the reach is
+        // cut (never below 10px, nor below a long run's 0.6 * dx) until the
+        // whole curve stays between them; sCurveReach works the limit out.
         // Same geometry as _depEdgeCurve in rhylthyme-timeline's renderer.
-        function crossTrackDepPath(x1, y1, x2, y2, h) {
+        function sCurveReach(x1, xe, want, xMin, xMax) {
+            const hasMin = typeof xMin === 'number' && isFinite(xMin);
+            const hasMax = typeof xMax === 'number' && isFinite(xMax);
+            if (!hasMin && !hasMax) return want;
+            const d = xe - x1;
+            const hi = hasMax ? Math.max(xMax, x1, xe) : Infinity;
+            const lo = hasMin ? Math.min(xMin, x1, xe) : -Infinity;
+            let cap = want;
+            for (let i = 1; i < 128; i++) {
+                const t = i / 128, u = 3 * t * (1 - t) * (1 - 2 * t), v = t * t * (3 - 2 * t);
+                if (u > 0) cap = Math.min(cap, (hi - x1 - d * v) / u);
+                else if (u < 0) cap = Math.min(cap, (x1 + d * v - lo) / -u);
+            }
+            return Math.max(cap, Math.min(want, 10));
+        }
+        function crossTrackDepPath(x1, y1, x2, y2, h, xMin, xMax) {
             const dx = x2 - x1;
             const half = Math.max(4, h / 2 - 5);
             if (Math.abs(y2 - y1) < 1) {
@@ -5407,7 +5426,7 @@
                 return `M${x1},${top} C${x1 + sx},${top - lift} ${x2 - sx},${top - lift} ${x2},${top}`;
             }
             if (dx >= 0) {
-                const reach = Math.max(0.6 * dx, Math.min(120, Math.max(40, Math.abs(y2 - y1))));
+                const reach = sCurveReach(x1, x2, Math.max(0.6 * dx, Math.min(120, Math.max(40, Math.abs(y2 - y1)))), xMin, xMax);
                 return `M${x1},${y1} C${x1 + reach},${y1} ${x2 - reach},${y2} ${x2},${y2}`;
             }
             const dir = y2 > y1 ? 1 : -1;
@@ -6358,7 +6377,7 @@
                     const y1 = lastTrackScaleEdit(src.trackId) + (src.lane + 0.5) * lastTrackHeightEdit;
                     const x2 = lastTimeScaleEdit(tgt.startTime);
                     const y2 = lastTrackScaleEdit(tgt.trackId) + (tgt.lane + 0.5) * lastTrackHeightEdit;
-                    return crossTrackDepPath(x1, y1, x2, y2, lastTrackHeightEdit);
+                    return crossTrackDepPath(x1, y1, x2, y2, lastTrackHeightEdit, lastTimeScaleEdit.range()[0], lastTimeScaleEdit.range()[1]);
                 });
         }
 
@@ -9228,7 +9247,7 @@
                     const y1 = lastTrackScale(edge.sourceTrackId) + (src.lane + 0.5) * lastTrackHeight;
                     const x2 = timeScale(tgt.startTime);
                     const y2 = lastTrackScale(edge.targetTrackId) + (tgt.lane + 0.5) * lastTrackHeight;
-                    d3.select(this).attr("d", crossTrackDepPath(x1, y1, x2, y2, lastTrackHeight));
+                    d3.select(this).attr("d", crossTrackDepPath(x1, y1, x2, y2, lastTrackHeight, timeScale.range()[0], timeScale.range()[1]));
                 });
             }
         }
@@ -12748,7 +12767,7 @@
                             const y1 = trackScale(src.trackId) + (src.lane + 0.5) * trackHeight;
                             const x2 = timeScale(tgt.startTime);
                             const y2 = trackScale(tgt.trackId) + (tgt.lane + 0.5) * trackHeight;
-                            return crossTrackDepPath(x1, y1, x2, y2, trackHeight);
+                            return crossTrackDepPath(x1, y1, x2, y2, trackHeight, timeScale.range()[0], timeScale.range()[1]);
                         })
                         .attr("stroke-width", depStrokeWidth)
                         // Dashed: "starts a set time before the source ends".

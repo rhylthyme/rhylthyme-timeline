@@ -805,9 +805,37 @@
   //     the edge runs under the source bar, then drops into the target,
   //     about 0.45 of the gap off the chord however long it is.
   //   same row (only an in-flight gate can be): an arch over the bars.
+  // xMin and xMax (optional) are the plot's left and right edges. An S
+  // swings past its ends by up to 0.29 of its reach, so near an edge its
+  // reach is cut (never below 10px, nor below the 0.6 * dx of a long run,
+  // which never swings out) until the whole curve stays between them;
+  // _sReach works the limit out. Without them nothing is cut.
   // The web player's crossTrackDepPath (rhylthyme-server web_visualizer.py,
   // player/template.html here) is this function with half = max(4, h/2 - 5).
-  function _depEdgeCurve(x1, y1, x2, y2, h, half, inset, toCentre) {
+  // The reach of a forward S from x1 to xe: `want`, cut so the curve
+  // stays within [xMin, xMax] (each optional). Along the curve x(t) =
+  // x1 + reach * u(t) + d * v(t), with d = xe - x1, u = 3t(1-t)(1-2t)
+  // (positive before the middle: the swing right past x1; negative after:
+  // the swing left past xe) and v = 3t^2 - 2t^3, so each sampled t bounds
+  // the reach linearly. A run whose own ends lie outside the limits keeps
+  // its ends as the limits.
+  function _sReach(x1, xe, want, xMin, xMax) {
+    var hasMin = typeof xMin === 'number' && isFinite(xMin);
+    var hasMax = typeof xMax === 'number' && isFinite(xMax);
+    if (!hasMin && !hasMax) return want;
+    var d = xe - x1;
+    var hi = hasMax ? Math.max(xMax, x1, xe) : Infinity;
+    var lo = hasMin ? Math.min(xMin, x1, xe) : -Infinity;
+    var cap = want;
+    for (var i = 1; i < 128; i++) {
+      var t = i / 128, u = 3 * t * (1 - t) * (1 - 2 * t), v = t * t * (3 - 2 * t);
+      if (u > 0) cap = Math.min(cap, (hi - x1 - d * v) / u);
+      else if (u < 0) cap = Math.min(cap, (x1 + d * v - lo) / -u);
+    }
+    return Math.max(cap, Math.min(want, 10));
+  }
+
+  function _depEdgeCurve(x1, y1, x2, y2, h, half, inset, toCentre, xMin, xMax) {
     var dx = x2 - x1;
     inset = inset || 0;
     if (Math.abs(y2 - y1) < 1) {
@@ -818,7 +846,7 @@
     }
     if (dx >= 0) {
       var xe = x2 - inset;
-      var reach = Math.max(0.6 * (xe - x1), Math.min(120, Math.max(40, Math.abs(y2 - y1))));
+      var reach = _sReach(x1, xe, Math.max(0.6 * (xe - x1), Math.min(120, Math.max(40, Math.abs(y2 - y1)))), xMin, xMax);
       return [x1, y1, x1 + reach, y1, xe - reach, y2, xe, y2];
     }
     var dir = y2 > y1 ? 1 : -1;
@@ -1254,6 +1282,8 @@
     H = Math.round(H);
 
     function xOf(t) { return PAD_LEFT + (t / globalEnd) * BAR_W; }
+    // The plot's edges: a dependency's S-curve stays between them.
+    var PLOT_X0 = PAD_LEFT, PLOT_X1 = PAD_LEFT + BAR_W;
     function rowY(ti) { return H_HEADER + ti * H_TRACK; }
     function barTop(ti) { return rowY(ti) + 7; }
     function barMid(ti) { return barTop(ti) + BAR_H / 2; }
@@ -1576,7 +1606,7 @@
               var limitLabel = (leaf.task || leaf.instanceOf || tr.stepId) + ' \u2264 ' + tr.inFlightLimit;
               var ix1 = xOf(ref.end), ix2 = xOf(tim.start);
               var iy1 = barMid(rowOfTrack[refTrack]), iy2 = barMid(ti);
-              var ipath = curvePath(_depEdgeCurve(ix1, iy1, ix2, iy2, H_TRACK, BAR_H / 2 + 1, 3, false));
+              var ipath = curvePath(_depEdgeCurve(ix1, iy1, ix2, iy2, H_TRACK, BAR_H / 2 + 1, 3, false, PLOT_X0, PLOT_X1));
               inflightCount++;
               parts.push('<g class="rt-inflight" data-inflight-of="' + esc(tr.inFlightOf)
                 + '" data-limit="' + esc(tr.inFlightLimit) + '" data-from="' + esc(tr.stepId)
@@ -1602,7 +1632,7 @@
             // stop at a common point left of the bar; one arrowhead + bar
             // glyph is drawn there afterwards instead of N arrowheads.
             var path = curvePath(_depEdgeCurve(xFrom, yFrom, xTo, yTo, H_TRACK, BAR_H / 2 + 1,
-              barrier ? BARRIER_GAP : 3, barrier));
+              barrier ? BARRIER_GAP : 3, barrier, PLOT_X0, PLOT_X1));
             arrowCount++;
             converging++;
             parts.push('<path class="rt-edge' + (barrier ? ' rt-fanin' : '') + '" d="' + path + '" fill="none" stroke="' + C.arrow + '" stroke-width="' + AW + '" stroke-linecap="round"'
@@ -1816,6 +1846,7 @@
     stepDurationSeconds: stepDurationSeconds,
     instrumentEstimate: instrumentEstimate,
     _linkTrackInstances: _linkTrackInstances,
-    _depEdgeCurve: _depEdgeCurve
+    _depEdgeCurve: _depEdgeCurve,
+    _sReach: _sReach
   };
 }));

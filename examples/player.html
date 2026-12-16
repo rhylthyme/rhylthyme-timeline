@@ -45,6 +45,7 @@
   if (q.get('program') && window.RHYLTHYME_EXAMPLES[q.get('program')]) pick.value = q.get('program');
   for (const id of ['mode', 'theme']) if (q.get(id)) document.getElementById(id).value = q.get(id);
   if (q.get('fmt')) document.getElementById('fmt').value = q.get('fmt');
+  if (q.get('legend')) el.setAttribute('legend', ''); // ?legend=1 draws the chart's key
 
   function apply() {
     el.setAttribute('mode', document.getElementById('mode').value);
