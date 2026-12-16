@@ -17,36 +17,38 @@ Four outputs from the same engine, shown here for
 
 ### Which renderer?
 
-Two pieces of code draw the chart:
+Two pieces of code draw the chart, an SVG renderer and a JS renderer.
+The first three outputs below use them like this:
 
-- **The SVG renderer**, `renderTimelineSvg` in `src/index.js`, builds the
-  SVG as a string, with no DOM and no dependencies. Its output is a plain
-  image: it needs no script to display, so it fits in a README, a docs
-  page, a PDF or an OG image.
-- **The JS player**, `player/template.html`, draws in the browser with
-  D3. It is the page rhylthyme.com serves, copied here byte for byte, and
-  adds zoom and the extra views.
+1. **The `<rhylthyme-timeline>` element** draws with the SVG renderer
+   (§3) and redraws on every tick, adding the controls, the cursor and
+   the events around the chart.
+2. **The classic player page** is the JS renderer: `player/template.html`
+   draws in the browser with D3. It is the page rhylthyme.com serves,
+   copied here byte for byte, and adds zoom and the extra views.
+3. **The static SVG** is the SVG renderer on its own:
+   `renderTimelineSvg` in `src/index.js` builds the SVG as a string, with
+   no DOM and no dependencies. Its output is a plain image that needs no
+   script to display, so it fits in a README, a docs page, a PDF or an OG
+   image.
 
-The `<rhylthyme-timeline>` element sits between them. It draws with the
-SVG renderer and redraws on every tick, and it adds the controls, the
-cursor and the events around the chart. Both renderers draw dependency
-arrows as the same S-shaped curve.
+Both renderers draw dependency arrows as the same S-shaped curve.
 
-| | SVG renderer (§3) | `<rhylthyme-timeline>` (§1) | JS player (§2) |
+| | §1 `<rhylthyme-timeline>` element | §2 Classic player page (JS) | §3 Static SVG |
 |---|---|---|---|
-| Draws with | `renderTimelineSvg`, string output | `renderTimelineSvg`, redrawn each tick | D3 v5, in the page |
-| Runs in | Node, browser, ESM | Browser (Web Component) | Browser (one HTML file, D3 and Font Awesome from CDNs) |
-| Viewing needs JavaScript | No | Yes | Yes |
-| Step times | `computeStepTimings` | `computeStepTimings` with what has happened | The server's own placement (negative offsets differ) |
-| Live cursor, Start / Pause / Stop, speed | — | ✓ | ✓ |
-| Manual gates and *Done* buttons | Flag mark only | ✓ | ✓ |
-| Events for the host page, run records | — | ✓ (`rt-*` events) | — |
-| Zoom; itinerary, graph, resources, clock and JSON views | — | — (itinerary and graph planned) | ✓ |
-| Planned vs actual overlay | ✓ (`run`, `baseline`) | — | — |
-| Looks, palettes, configurable legend | ✓ (`classic`, `web`, `publication`) | Legend with the `legend` attribute | Its own legend panel |
-| Theming | Options (`palette`, `colors`, `background`) | `light`, `dark`, `cookbook`, CSS variables | Cookbook mode |
-| Output | SVG string; PNG and PDF via `rhylthyme-render` | A live element | A self-contained HTML file |
-| Use it for | Docs, papers, previews, CLI exports | Embedding a runnable program in a page | The rhylthyme.com player as a standalone page |
+| Draws with | `renderTimelineSvg`, redrawn each tick | D3 v5, in the page | `renderTimelineSvg`, string output |
+| Runs in | Browser (Web Component) | Browser (one HTML file, D3 and Font Awesome from CDNs) | Node, browser, ESM |
+| Viewing needs JavaScript | Yes | Yes | No |
+| Step times | `computeStepTimings` with what has happened | The server's own placement (negative offsets differ) | `computeStepTimings` |
+| Live cursor, Start / Pause / Stop, speed | ✓ | ✓ | — |
+| Manual gates and *Done* buttons | ✓ | ✓ | Flag mark only |
+| Events for the host page, run records | ✓ (`rt-*` events) | — | — |
+| Zoom; itinerary, graph, resources, clock and JSON views | — (itinerary and graph planned) | ✓ | — |
+| Planned vs actual overlay | — | — | ✓ (`run`, `baseline`) |
+| Looks, palettes, configurable legend | Legend with the `legend` attribute | Its own legend panel | ✓ (`classic`, `web`, `publication`) |
+| Theming | `light`, `dark`, `cookbook`, CSS variables | Cookbook mode | Options (`palette`, `colors`, `background`) |
+| Output | A live element | A self-contained HTML file | SVG string; PNG and PDF via `rhylthyme-render` |
+| Use it for | Embedding a runnable program in a page | The rhylthyme.com player as a standalone page | Docs, papers, previews, CLI exports |
 
 ### 1. The `<rhylthyme-timeline>` element (2.0 beta)
 
