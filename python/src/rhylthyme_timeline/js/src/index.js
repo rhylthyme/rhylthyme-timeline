@@ -806,33 +806,48 @@
   //     about 0.45 of the gap off the chord however long it is.
   //   same row (only an in-flight gate can be): an arch over the bars.
   // xMin and xMax (optional) are the plot's left and right edges. An S
-  // swings past its ends by up to 0.29 of its reach, so near an edge its
-  // reach is cut (never below 10px, nor below the 0.6 * dx of a long run,
-  // which never swings out) until the whole curve stays between them;
-  // _sReach works the limit out. Without them nothing is cut.
+  // swings right past its start (the departure handle's doing) and left
+  // past its end (the arrival handle's), each by up to 0.29 of the reach,
+  // so near an edge only the handle that swings toward it is cut, just
+  // enough that the whole curve stays between them (never below 10px);
+  // the other keeps its length. Near the end of the axis the arrival thus
+  // keeps its long level run into the arrowhead, and the backward route's
+  // departure control stops at xMin. _sReach works the handles out.
+  // Without bounds nothing is cut.
   // The web player's crossTrackDepPath (rhylthyme-server web_visualizer.py,
   // player/template.html here) is this function with half = max(4, h/2 - 5).
-  // The reach of a forward S from x1 to xe: `want`, cut so the curve
-  // stays within [xMin, xMax] (each optional). Along the curve x(t) =
-  // x1 + reach * u(t) + d * v(t), with d = xe - x1, u = 3t(1-t)(1-2t)
-  // (positive before the middle: the swing right past x1; negative after:
-  // the swing left past xe) and v = 3t^2 - 2t^3, so each sampled t bounds
-  // the reach linearly. A run whose own ends lie outside the limits keeps
+  // The handles [departure, arrival] of a forward S from x1 to xe, each
+  // `want` unless the curve would leave [xMin, xMax] (each optional).
+  // Along the curve x(t) = x1 + d * v(t) + r1 * a(t) - r2 * b(t), with
+  // d = xe - x1, v = 3t^2 - 2t^3, a = 3t(1-t)^2 and b = 3t^2(1-t): a longer
+  // departure handle r1 moves every point right, a longer arrival handle
+  // r2 every point left, so each sampled t bounds r1 by xMax and r2 by
+  // xMin linearly. When both bind (a very narrow plot) a few alternating
+  // rounds settle them. A run whose own ends lie outside the limits keeps
   // its ends as the limits.
   function _sReach(x1, xe, want, xMin, xMax) {
     var hasMin = typeof xMin === 'number' && isFinite(xMin);
     var hasMax = typeof xMax === 'number' && isFinite(xMax);
-    if (!hasMin && !hasMax) return want;
-    var d = xe - x1;
+    if (!hasMin && !hasMax) return [want, want];
+    var d = xe - x1, floor = Math.min(want, 10);
     var hi = hasMax ? Math.max(xMax, x1, xe) : Infinity;
     var lo = hasMin ? Math.min(xMin, x1, xe) : -Infinity;
-    var cap = want;
-    for (var i = 1; i < 128; i++) {
-      var t = i / 128, u = 3 * t * (1 - t) * (1 - 2 * t), v = t * t * (3 - 2 * t);
-      if (u > 0) cap = Math.min(cap, (hi - x1 - d * v) / u);
-      else if (u < 0) cap = Math.min(cap, (x1 + d * v - lo) / -u);
+    var r1 = want, r2 = want;
+    for (var round = 0; round < 4; round++) {
+      var c1 = want, c2 = want, i, t, a, b, v;
+      for (i = 1; i < 128; i++) {
+        t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
+        c1 = Math.min(c1, (hi - x1 - d * v + r2 * b) / a);
+      }
+      r1 = Math.max(floor, c1);
+      for (i = 1; i < 128; i++) {
+        t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
+        c2 = Math.min(c2, (x1 + d * v + r1 * a - lo) / b);
+      }
+      r2 = Math.max(floor, c2);
+      if (!hasMin || !hasMax) break;
     }
-    return Math.max(cap, Math.min(want, 10));
+    return [r1, r2];
   }
 
   function _depEdgeCurve(x1, y1, x2, y2, h, half, inset, toCentre, xMin, xMax) {
@@ -846,8 +861,8 @@
     }
     if (dx >= 0) {
       var xe = x2 - inset;
-      var reach = _sReach(x1, xe, Math.max(0.6 * (xe - x1), Math.min(120, Math.max(40, Math.abs(y2 - y1)))), xMin, xMax);
-      return [x1, y1, x1 + reach, y1, xe - reach, y2, xe, y2];
+      var r = _sReach(x1, xe, Math.max(0.6 * (xe - x1), Math.min(120, Math.max(40, Math.abs(y2 - y1)))), xMin, xMax);
+      return [x1, y1, x1 + r[0], y1, xe - r[1], y2, xe, y2];
     }
     var dir = y2 > y1 ? 1 : -1;
     var xb = toCentre ? x2 - inset : x2;
@@ -860,7 +875,11 @@
     // (up) into the target, so the arrowhead (orient="auto") points into
     // its start. A bowed arrival hooks back in its last few pixels, and
     // Chrome then turns the arrowhead sideways or backwards.
-    return [x1, ya, x1 - bow - 0.5 * back, ya + dir * k1, xb, yb - dir * k2, xb, yb];
+    // The departure's control point is the only one that can lie left of
+    // the plot (the others are at x1 and xb, both on it): stop it at xMin.
+    var cx = x1 - bow - 0.5 * back;
+    if (typeof xMin === 'number' && isFinite(xMin)) cx = Math.max(cx, Math.min(xMin, xb, x1));
+    return [x1, ya, cx, ya + dir * k1, xb, yb - dir * k2, xb, yb];
   }
 
   function curvePath(c) {

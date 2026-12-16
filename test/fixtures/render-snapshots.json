@@ -52,7 +52,7 @@
   },
   "chemical_plant_batch.json": {
    "length": 22095,
-   "sha256": "8e4068c0e25e3c8f9a8554e2052847687f48bc3be878ae8f073371a8ed9dadd9"
+   "sha256": "1f29aa566b8ffec7bc979e872ccec403aba675e4206db56f655a28a9b2d1144c"
   },
   "circuit_training.json": {
    "length": 8217,
@@ -140,7 +140,7 @@
   },
   "stir_fry_with_choice.json": {
    "length": 8510,
-   "sha256": "7aa765119c9ab97870eb4f940cc4da5cc3234835613a7fc15818cfd3b391ed43"
+   "sha256": "b1189d756cdb32c430f38d5c067c537b045fff32f028b127641e0ef1608da67f"
   },
   "strength_training_session.json": {
    "length": 8420,
@@ -164,7 +164,7 @@
   },
   "thanksgiving_one_oven.json": {
    "length": 9453,
-   "sha256": "13bd583e9cff1a48f21ce888826357e56b46380d14db791d8469ffae21e5b385"
+   "sha256": "d4aff52383f3f4e094b7b0a9556be2be1df5d3fd1890e0e6066f1b8064642b7f"
   },
   "wedding_and_reception.json": {
    "length": 19025,
@@ -178,7 +178,7 @@
  "overlay": {
   "thanksgiving_one_oven.json": {
    "length": 13407,
-   "sha256": "f10707cfcdd6dc4867ea7c2c5e9ef913503d0f4a8e43a6e7e2acbf29bcf04810"
+   "sha256": "1d98a59bb46081499bf9fbef1c12b82888778f7718099cd8bd57a7fa88ec4bc6"
   }
  }
 }
