@@ -12,7 +12,7 @@ Keep a Changelog; versions follow SemVer.
   dependent's top edge. Every forward hop (`dx >= 0`) now leaves the
   source bar's end to the right and enters the dependent's start from the
   left, on the bars' centre lines, with horizontal tangents at both ends.
-  The control reach is `max(0.6 * dx, clamp(|dy| / 2, 20, 60))`: 0.6 of a
+  The control reach is `max(0.6 * dx, clamp(|dy|, 40, 120))`: 0.6 of a
   long run as before, and enough on a short or vertical hop that it still
   leaves and arrives level, swinging out between the rows by about 0.3 of
   the reach. A backward hop (a negative offset) keeps its arc through the
