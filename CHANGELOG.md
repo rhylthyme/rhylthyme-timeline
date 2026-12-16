@@ -6,6 +6,18 @@ Keep a Changelog; versions follow SemVer.
 ## [Unreleased]
 
 ### Changed
+- **An S near the edge of the plot stays inside it.** A short or vertical
+  hop near the end of the axis (several steps feeding a final "serve")
+  swung up to 0.29 of its 120px reach past the axis, off the drawing or
+  into a right-hand legend. `_depEdgeCurve` takes the plot's edges
+  (`xMin`, `xMax`), and the renderer passes them for every dependency and
+  in-flight arrow: near an edge the reach is cut just enough that the
+  whole curve stays between them (never below 10px, nor below a long
+  run's `0.6 * dx`); elsewhere nothing changes. The player's
+  `crossTrackDepPath` takes the time axis's ends the same way. The render
+  snapshots, the parity fixture, the README figures and the element
+  screenshots were regenerated (`examples/player.html?legend=1` now draws
+  the key for the screenshots).
 - **Every forward dependency arrow is an S, level at both ends.** An arrow
   whose dependent starts where (or less than 40px after) its reference
   ends used to leave the source bar's bottom edge and drop into the

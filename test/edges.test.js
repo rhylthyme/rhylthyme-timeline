@@ -217,17 +217,84 @@ test('_depEdgeCurve: a long hop has no straight middle; a same-row hop arches', 
 });
 
 test('the player draws its cross-track arrows with the same geometry', () => {
-  const crossTrackDepPath = new Function(extract(TEMPLATE, 'crossTrackDepPath') + '\nreturn crossTrackDepPath;')();
+  const crossTrackDepPath = new Function(extract(TEMPLATE, 'sCurveReach') + '\n' + extract(TEMPLATE, 'crossTrackDepPath') + '\nreturn crossTrackDepPath;')();
   for (const h of [24, 40, 80]) {
     for (const dy of [h + 10, 5 * h, -(h + 10)]) {
       for (const dx of DXS.concat([0.5, 79.9])) {
-        const d = crossTrackDepPath(100, 200, 100 + dx, 200 + dy, h);
-        const got = d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
-        const want = curve(100, 200, 100 + dx, 200 + dy, h, Math.max(4, h / 2 - 5), 0, false);
-        got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `h=${h} dx=${dx} dy=${dy}: ${d} vs ${want}`));
+        // unbounded, and with the axis ending 20px past the later end
+        for (const bounds of [[], [0, Math.max(100, 100 + dx) + 20]]) {
+          const d = crossTrackDepPath(100, 200, 100 + dx, 200 + dy, h, ...bounds);
+          const got = d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
+          const want = curve(100, 200, 100 + dx, 200 + dy, h, Math.max(4, h / 2 - 5), 0, false, ...bounds);
+          got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `h=${h} dx=${dx} dy=${dy} bounds=${bounds}: ${d} vs ${want}`));
+        }
       }
     }
   }
+});
+
+/** Leftmost and rightmost x of the cubic. */
+function xExtent(c) {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i <= 2000; i++) { const x = at(c, i / 2000)[0]; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  return [lo, hi];
+}
+
+test('_depEdgeCurve: an S near the plot edge stays inside it', () => {
+  // The source ends just before the end of the axis and its dependent
+  // starts a few pixels later, rows down: unbounded, the S swings up to
+  // 0.29 of its 120px reach past the axis end, off the drawing.
+  for (const [h, half, inset, toCentre] of [[46, 17, 3, false], [46, 17, 18, true], [40, 15, 0, false]]) {
+    for (const dy of [46, 138, -92]) {
+      for (const [x1, dx, x0, xEnd] of [[780, 15, 150, 802], [790, 0, 150, 802], [600, 40, 150, 640], [160, 30, 150, 800], [500, 300, 150, 802], [795, 2, 150, 802]]) {
+        const free = curve(x1, 0, x1 + dx, dy, h, half, inset, toCentre);
+        const c = curve(x1, 0, x1 + dx, dy, h, half, inset, toCentre, x0, xEnd);
+        const where = `h=${h} inset=${inset} x1=${x1} dx=${dx} dy=${dy} plot=[${x0}, ${xEnd}]`;
+        const [lo, hi] = xExtent(c);
+        const reach = c[2] - c[0];
+        // inside the plot, unless the 10px floor applies (then barely out)
+        const slack = reach <= 10 + 1e-9 ? 0.3 * 10 : 0.05;
+        assert.ok(hi <= xEnd + slack && lo >= x0 - slack, `${where}: x runs ${lo.toFixed(1)}..${hi.toFixed(1)}`);
+        // same ends and level tangents; the reach is only ever cut, and only
+        // as far as the plot needs
+        assert.deepEqual([c[0], c[1], c[6], c[7]], [free[0], free[1], free[6], free[7]]);
+        assert.ok(c[3] === c[1] && c[5] === c[7] && reach > 0 && Math.abs(reach - (c[6] - c[4])) < 1e-9, `${where}: level tangents`);
+        assert.ok(reach <= free[2] - free[0] + 1e-9, `${where}: reach grew`);
+        const [flo, fhi] = xExtent(free);
+        if (fhi <= xEnd && flo >= x0) assert.deepEqual(c, free, `${where}: cut though it fitted`);
+        else assert.ok(reach >= 10 && (hi > xEnd - 1 || lo < x0 + 1 || reach === 10), `${where}: cut more than needed (reach ${reach})`);
+        assert.ok(arrowTurn(c, 8) < 85, `${where}: arrowhead turned off the curve`);
+        assert.ok(monotone(c, 1), `${where}: y doubles back`);
+      }
+    }
+  }
+  // a backward or same-row edge does not swing past its ends: unchanged
+  assert.deepEqual(curve(500, 0, 400, 46, 46, 17, 3, false, 150, 520), curve(500, 0, 400, 46, 46, 17, 3, false));
+  assert.deepEqual(curve(500, 0, 700, 0, 46, 17, 3, false, 150, 710), curve(500, 0, 700, 0, 46, 17, 3, false));
+});
+
+test('every dependency arrow the renderer draws stays within the plot', () => {
+  // labelWidth pins the plot's left edge; its right edge is the width less
+  // the 18px right pad (more with a legend on the right). The 10px reach
+  // floor may poke 3px past an edge.
+  const dir = path.join(__dirname, 'fixtures', 'programs');
+  let edges = 0;
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    const program = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    for (const opts of [{ labelWidth: 150 }, { style: 'web', labelWidth: 150 }, { style: 'publication', labelWidth: 150, legend: { position: 'right' } }]) {
+      const svg = R.renderTimelineSvg(program, opts);
+      const w = +svg.match(/width="([\d.]+)"/)[1];
+      for (const m of svg.matchAll(/<path class="(rt-edge[^"]*|rt-inflight-edge)" d="([^"]+)"/g)) {
+        const c = m[2].match(/-?\d+(?:\.\d+)?/g).map(Number);
+        const [lo, hi] = xExtent(c);
+        const where = `${f} ${opts.style || 'classic'}: ${m[2]} runs ${lo.toFixed(1)}..${hi.toFixed(1)}`;
+        assert.ok(hi <= w - 18 + 3, `${where}, plot ends at ${w - 18}`);
+        assert.ok(lo >= 150 - 3, `${where}, plot starts at 150`);
+        edges++;
+      }
+    }
+  }
+  assert.ok(edges > 300, `the corpus has arrows (${edges})`);
 });
 
 test('the player draws DAG edges as curves, not straight lines', () => {
