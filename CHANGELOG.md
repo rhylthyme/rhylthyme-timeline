@@ -3,7 +3,7 @@
 All notable changes to this package are documented here. The format follows
 Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## [2.0.0-beta.10] - 2026-12-16
 
 ### Changed
 - **Near the edge of the plot only the handle that swings toward it is
