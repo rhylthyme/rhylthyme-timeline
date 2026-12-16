@@ -6,6 +6,24 @@ Keep a Changelog; versions follow SemVer.
 ## [Unreleased]
 
 ### Changed
+- **Near the edge of the plot only the handle that swings toward it is
+  cut.** The first cut shortened both handles of the S alike, so near the
+  end of the axis the arrival handle dropped to 10-17px while the curve
+  still had a row or more to fall, and the stroke under the arrowhead
+  came in at up to 88 degrees to it. The departure handle alone swings
+  the curve right of its start, the arrival handle alone left of its end,
+  so `_sReach` now returns `[departure, arrival]` and cuts the departure
+  for `xMax` (never below 10px) and the arrival for `xMin` (never below
+  30px); at the end of the axis the arrival keeps its level run into the
+  arrowhead (2-6 degrees off it). A target within a few pixels of the
+  plot's start can only be reached level from the left by dipping left
+  of it, so there the 30px floor lets the curve dip up to ~5px into the
+  gap before the track labels rather than turn the arrowhead off its
+  stroke. A backward edge's departure control point stops at `xMin`, so
+  it no longer bows into the label column. Same in the player's
+  `crossTrackDepPath`. The tests now hold the 10px floor, the arrowhead's
+  alignment and the plot edge as drawn (the axis baseline, which a
+  right-hand legend pulls in).
 - **An S near the edge of the plot stays inside it.** A short or vertical
   hop near the end of the axis (several steps feeding a final "serve")
   swung up to 0.29 of its 120px reach past the axis, off the drawing or

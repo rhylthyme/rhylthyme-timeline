@@ -5396,25 +5396,42 @@
         //    chord however long it is (the gap between the facing bar edges
         //    is the only free corridor between adjacent rows);
         //  - same row (not a cross-track edge; kept for safety): an arch.
-        // xMin / xMax (optional): the time axis's ends. An S swings past
-        // its ends by up to 0.29 of its reach, so near an end the reach is
-        // cut (never below 10px, nor below a long run's 0.6 * dx) until the
-        // whole curve stays between them; sCurveReach works the limit out.
+        // xMin / xMax (optional): the time axis's ends. An S swings right
+        // past its start (the departure handle's doing) and left past its
+        // end (the arrival handle's), so each end cuts only the handle that
+        // swings toward it: near xMax the departure, just enough to stay on
+        // the axis (never below 10px), so the arrival keeps its level run
+        // into the arrowhead; near xMin the arrival, but never below 30px,
+        // since a target at the very start of the axis can only be reached
+        // level from the left by dipping a few pixels left of it. The
+        // backward route's departure control stops at xMin. sCurveReach
+        // works the handles out: along the curve x(t) = x1 + d*v + r1*a -
+        // r2*b (v = 3t^2 - 2t^3, a = 3t(1-t)^2, b = 3t^2(1-t)), so each
+        // sampled t bounds r1 by xMax and r2 by xMin linearly.
         // Same geometry as _depEdgeCurve in rhylthyme-timeline's renderer.
         function sCurveReach(x1, xe, want, xMin, xMax) {
             const hasMin = typeof xMin === 'number' && isFinite(xMin);
             const hasMax = typeof xMax === 'number' && isFinite(xMax);
-            if (!hasMin && !hasMax) return want;
-            const d = xe - x1;
+            if (!hasMin && !hasMax) return [want, want];
+            const d = xe - x1, floor1 = Math.min(want, 10), floor2 = Math.min(want, 30);
             const hi = hasMax ? Math.max(xMax, x1, xe) : Infinity;
             const lo = hasMin ? Math.min(xMin, x1, xe) : -Infinity;
-            let cap = want;
-            for (let i = 1; i < 128; i++) {
-                const t = i / 128, u = 3 * t * (1 - t) * (1 - 2 * t), v = t * t * (3 - 2 * t);
-                if (u > 0) cap = Math.min(cap, (hi - x1 - d * v) / u);
-                else if (u < 0) cap = Math.min(cap, (x1 + d * v - lo) / -u);
+            let r1 = want, r2 = want;
+            for (let round = 0; round < 4; round++) {
+              let c1 = want, c2 = want, i, t, a, b, v;
+              for (i = 1; i < 128; i++) {
+                t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
+                c1 = Math.min(c1, (hi - x1 - d * v + r2 * b) / a);
+              }
+              r1 = Math.max(floor1, c1);
+              for (i = 1; i < 128; i++) {
+                t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
+                c2 = Math.min(c2, (x1 + d * v + r1 * a - lo) / b);
+              }
+              r2 = Math.max(floor2, c2);
+              if (!hasMin || !hasMax) break;
             }
-            return Math.max(cap, Math.min(want, 10));
+            return [r1, r2];
         }
         function crossTrackDepPath(x1, y1, x2, y2, h, xMin, xMax) {
             const dx = x2 - x1;
@@ -5426,8 +5443,8 @@
                 return `M${x1},${top} C${x1 + sx},${top - lift} ${x2 - sx},${top - lift} ${x2},${top}`;
             }
             if (dx >= 0) {
-                const reach = sCurveReach(x1, x2, Math.max(0.6 * dx, Math.min(120, Math.max(40, Math.abs(y2 - y1)))), xMin, xMax);
-                return `M${x1},${y1} C${x1 + reach},${y1} ${x2 - reach},${y2} ${x2},${y2}`;
+                const [r1, r2] = sCurveReach(x1, x2, Math.max(0.6 * dx, Math.min(120, Math.max(40, Math.abs(y2 - y1)))), xMin, xMax);
+                return `M${x1},${y1} C${x1 + r1},${y1} ${x2 - r2},${y2} ${x2},${y2}`;
             }
             const dir = y2 > y1 ? 1 : -1;
             const ya = y1 + dir * half;
@@ -5441,7 +5458,9 @@
             // down (up) into the target, so the arrowhead points into its
             // start. A bowed arrival hooks back in its last few pixels, and
             // Chrome then turns the arrowhead sideways or backwards.
-            return `M${x1},${ya} C${x1 - bow - 0.5 * back},${ya + dir * k1} ${x2},${yb - dir * k2} ${x2},${yb}`;
+            let cx = x1 - bow - 0.5 * back;
+            if (typeof xMin === 'number' && isFinite(xMin)) cx = Math.max(cx, Math.min(xMin, x2, x1));
+            return `M${x1},${ya} C${cx},${ya + dir * k1} ${x2},${yb - dir * k2} ${x2},${yb}`;
         }
         let lastTrackScale = null; // Stored from updateTimeline for S-curve updates
         let lastTrackHeight = 40;
