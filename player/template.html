@@ -5398,37 +5398,38 @@
         //  - same row (not a cross-track edge; kept for safety): an arch.
         // xMin / xMax (optional): the time axis's ends. An S swings right
         // past its start (the departure handle's doing) and left past its
-        // end (the arrival handle's), so near an end only the handle that
-        // swings toward it is cut, just enough that the whole curve stays
-        // between them (never below 10px); the other keeps its length, so
-        // near the end of the axis the arrival keeps its level run into
-        // the arrowhead. The backward route's departure control stops at
-        // xMin. sCurveReach works the handles out: along the curve
-        // x(t) = x1 + d*v + r1*a - r2*b (v = 3t^2 - 2t^3, a = 3t(1-t)^2,
-        // b = 3t^2(1-t)), so each sampled t bounds r1 by xMax and r2 by
-        // xMin linearly.
+        // end (the arrival handle's), so each end cuts only the handle that
+        // swings toward it: near xMax the departure, just enough to stay on
+        // the axis (never below 10px), so the arrival keeps its level run
+        // into the arrowhead; near xMin the arrival, but never below 30px,
+        // since a target at the very start of the axis can only be reached
+        // level from the left by dipping a few pixels left of it. The
+        // backward route's departure control stops at xMin. sCurveReach
+        // works the handles out: along the curve x(t) = x1 + d*v + r1*a -
+        // r2*b (v = 3t^2 - 2t^3, a = 3t(1-t)^2, b = 3t^2(1-t)), so each
+        // sampled t bounds r1 by xMax and r2 by xMin linearly.
         // Same geometry as _depEdgeCurve in rhylthyme-timeline's renderer.
         function sCurveReach(x1, xe, want, xMin, xMax) {
             const hasMin = typeof xMin === 'number' && isFinite(xMin);
             const hasMax = typeof xMax === 'number' && isFinite(xMax);
             if (!hasMin && !hasMax) return [want, want];
-            const d = xe - x1, floor = Math.min(want, 10);
+            const d = xe - x1, floor1 = Math.min(want, 10), floor2 = Math.min(want, 30);
             const hi = hasMax ? Math.max(xMax, x1, xe) : Infinity;
             const lo = hasMin ? Math.min(xMin, x1, xe) : -Infinity;
             let r1 = want, r2 = want;
             for (let round = 0; round < 4; round++) {
-                let c1 = want, c2 = want;
-                for (let i = 1; i < 128; i++) {
-                    const t = i / 128, a = 3 * t * (1 - t) * (1 - t), b = 3 * t * t * (1 - t), v = t * t * (3 - 2 * t);
-                    c1 = Math.min(c1, (hi - x1 - d * v + r2 * b) / a);
-                }
-                r1 = Math.max(floor, c1);
-                for (let i = 1; i < 128; i++) {
-                    const t = i / 128, a = 3 * t * (1 - t) * (1 - t), b = 3 * t * t * (1 - t), v = t * t * (3 - 2 * t);
-                    c2 = Math.min(c2, (x1 + d * v + r1 * a - lo) / b);
-                }
-                r2 = Math.max(floor, c2);
-                if (!hasMin || !hasMax) break;
+              let c1 = want, c2 = want, i, t, a, b, v;
+              for (i = 1; i < 128; i++) {
+                t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
+                c1 = Math.min(c1, (hi - x1 - d * v + r2 * b) / a);
+              }
+              r1 = Math.max(floor1, c1);
+              for (i = 1; i < 128; i++) {
+                t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
+                c2 = Math.min(c2, (x1 + d * v + r1 * a - lo) / b);
+              }
+              r2 = Math.max(floor2, c2);
+              if (!hasMin || !hasMax) break;
             }
             return [r1, r2];
         }

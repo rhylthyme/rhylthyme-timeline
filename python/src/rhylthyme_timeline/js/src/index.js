@@ -808,12 +808,16 @@
   // xMin and xMax (optional) are the plot's left and right edges. An S
   // swings right past its start (the departure handle's doing) and left
   // past its end (the arrival handle's), each by up to 0.29 of the reach,
-  // so near an edge only the handle that swings toward it is cut, just
-  // enough that the whole curve stays between them (never below 10px);
-  // the other keeps its length. Near the end of the axis the arrival thus
-  // keeps its long level run into the arrowhead, and the backward route's
-  // departure control stops at xMin. _sReach works the handles out.
-  // Without bounds nothing is cut.
+  // so each edge cuts only the handle that swings toward it. Near xMax the
+  // departure is cut just enough that the curve stays inside (never below
+  // 10px) and the arrival keeps its level run into the arrowhead. Near
+  // xMin the arrival is cut, but never below 30px: a target starting
+  // within a few pixels of the plot's start can only be reached level
+  // from the left by dipping left of it, and a shorter arrival would turn
+  // the arrowhead off its stroke, so there the curve may dip up to ~5px
+  // into the gap before the track labels. The backward route's departure
+  // control stops at xMin. _sReach works the handles out. Without bounds
+  // nothing changes.
   // The web player's crossTrackDepPath (rhylthyme-server web_visualizer.py,
   // player/template.html here) is this function with half = max(4, h/2 - 5).
   // The handles [departure, arrival] of a forward S from x1 to xe, each
@@ -822,14 +826,14 @@
   // d = xe - x1, v = 3t^2 - 2t^3, a = 3t(1-t)^2 and b = 3t^2(1-t): a longer
   // departure handle r1 moves every point right, a longer arrival handle
   // r2 every point left, so each sampled t bounds r1 by xMax and r2 by
-  // xMin linearly. When both bind (a very narrow plot) a few alternating
-  // rounds settle them. A run whose own ends lie outside the limits keeps
-  // its ends as the limits.
+  // xMin linearly (floors 10px and 30px). When both bind (a very narrow
+  // plot) a few alternating rounds settle them. A run whose own ends lie
+  // outside the limits keeps its ends as the limits.
   function _sReach(x1, xe, want, xMin, xMax) {
     var hasMin = typeof xMin === 'number' && isFinite(xMin);
     var hasMax = typeof xMax === 'number' && isFinite(xMax);
     if (!hasMin && !hasMax) return [want, want];
-    var d = xe - x1, floor = Math.min(want, 10);
+    var d = xe - x1, floor1 = Math.min(want, 10), floor2 = Math.min(want, 30);
     var hi = hasMax ? Math.max(xMax, x1, xe) : Infinity;
     var lo = hasMin ? Math.min(xMin, x1, xe) : -Infinity;
     var r1 = want, r2 = want;
@@ -839,12 +843,12 @@
         t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
         c1 = Math.min(c1, (hi - x1 - d * v + r2 * b) / a);
       }
-      r1 = Math.max(floor, c1);
+      r1 = Math.max(floor1, c1);
       for (i = 1; i < 128; i++) {
         t = i / 128; a = 3 * t * (1 - t) * (1 - t); b = 3 * t * t * (1 - t); v = t * t * (3 - 2 * t);
         c2 = Math.min(c2, (x1 + d * v + r1 * a - lo) / b);
       }
-      r2 = Math.max(floor, c2);
+      r2 = Math.max(floor2, c2);
       if (!hasMin || !hasMax) break;
     }
     return [r1, r2];

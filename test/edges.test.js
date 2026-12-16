@@ -244,9 +244,9 @@ test('_depEdgeCurve: an S near the plot edge stays inside it', () => {
   // The source ends just before the end of the axis and its dependent
   // starts a few pixels later, rows down: unbounded, the S swings up to
   // 0.29 of its 120px reach past the axis end, off the drawing. Only the
-  // departure handle is cut, so the arrival keeps its level run into the
-  // arrowhead (a cut arrival made the stroke under the arrowhead come in
-  // at up to 88 degrees to it).
+  // departure handle is cut there, so the arrival keeps its level run into
+  // the arrowhead (cutting both made the stroke under the arrowhead come
+  // in at up to 88 degrees to it).
   for (const [h, half, inset, toCentre] of [[46, 17, 3, false], [46, 17, 18, true], [40, 15, 0, false], [80, 35, 0, false]]) {
     for (const dy of [46, 138, -92, 230]) {
       for (const [x1, dx, x0, xEnd] of [[780, 15, 150, 802], [790, 0, 150, 802], [600, 40, 150, 640], [160, 30, 150, 800], [500, 300, 150, 802], [795, 2, 150, 802], [797, 3, 150, 800], [800, 0, 150, 800]]) {
@@ -255,21 +255,25 @@ test('_depEdgeCurve: an S near the plot edge stays inside it', () => {
         const where = `h=${h} inset=${inset} x1=${x1} dx=${dx} dy=${dy} plot=[${x0}, ${xEnd}]`;
         const [lo, hi] = xExtent(c);
         const r1 = c[2] - c[0], r2 = c[6] - c[4];
-        // inside the plot; the 10px floor may leave it by a pixel or two
-        const slack = r1 <= 10 + 1e-9 || r2 <= 10 + 1e-9 ? 2 : 0.05;
+        // the 10px departure floor may leave the plot by a pixel or two,
+        // the 30px arrival floor by up to ~5px at its left edge
+        const slack = r2 <= 30 + 1e-9 ? 6 : r1 <= 10 + 1e-9 ? 2 : 0.05;
         assert.ok(hi <= xEnd + slack && lo >= x0 - slack, `${where}: x runs ${lo.toFixed(2)}..${hi.toFixed(2)}`);
         // same ends and level tangents; handles only ever cut, and only as
         // far as the plot needs
         assert.deepEqual([c[0], c[1], c[6], c[7]], [free[0], free[1], free[6], free[7]]);
         assert.ok(c[3] === c[1] && c[5] === c[7] && r1 > 0 && r2 > 0, `${where}: level tangents`);
-        assert.ok(r1 <= free[2] - free[0] + 1e-9 && r2 <= free[6] - free[4] + 1e-9, `${where}: a handle grew`);
+        // the right edge cuts only the departure handle (the arrival keeps
+        // its level run into the arrowhead), the left only the arrival;
+        // each just as far as needed, or to its floor (10px, 30px)
         const [flo, fhi] = xExtent(free);
+        const fr1 = free[2] - free[0], fr2 = free[6] - free[4];
+        assert.ok(r1 <= fr1 + 1e-9 && r2 <= fr2 + 1e-9, `${where}: a handle grew`);
         if (fhi <= xEnd && flo >= x0) assert.deepEqual(c, free, `${where}: cut though it fitted`);
-        else {
-          assert.ok(hi > xEnd - 1 || lo < x0 + 1 || r1 === 10 || r2 === 10, `${where}: cut more than needed (${r1}, ${r2})`);
-          // the axis end cuts the departure only: the arrival is untouched
-          if (flo >= x0) assert.equal(r2, free[6] - free[4], `${where}: arrival handle cut`);
-        }
+        if (flo >= x0) assert.equal(r2, fr2, `${where}: arrival handle cut`);
+        if (fhi <= xEnd) assert.equal(r1, fr1, `${where}: departure handle cut`);
+        if (fhi > xEnd) assert.ok(hi > xEnd - 1 || r1 === 10, `${where}: departure ${r1} cut more than needed`);
+        if (flo < x0) assert.ok(lo < x0 + 1 || r2 === 30, `${where}: arrival ${r2} cut more than needed`);
         // the stroke under the arrowhead runs along it, and the S is visible
         for (const len of [8, 12]) assert.ok(arrowTurn(c, len) < 30, `${where}: arrowhead turned ${arrowTurn(c, len).toFixed(0)} degrees off the curve`);
         assert.ok(deviation(c) >= 2.5, `${where}: ${deviation(c).toFixed(2)}px off the chord`);
@@ -284,6 +288,22 @@ test('_depEdgeCurve: an S near the plot edge stays inside it', () => {
   assert.ok(xExtent(f)[1] <= 802, `floor overshoot ${xExtent(f)[1]}`);
   // nothing cut without bounds
   assert.deepEqual(R._sReach(800, 800, 46), [46, 46]);
+  // a plot too narrow for the full arrival (both edges within a handle's
+  // swing): both handles give way and the curve still stays inside
+  for (const [x1, xe, lo, hi] of [[400, 410, 398, 412], [400, 400, 390, 410], [400, 400, 395, 405]]) {
+    const [r1, r2] = R._sReach(x1, xe, 46, lo, hi);
+    assert.ok(r1 >= 10 && r1 < 46 && r2 >= 30 && r2 < 46, `narrow [${lo}, ${hi}]: handles ${r1}, ${r2}`);
+    const [cl, ch] = xExtent(curve(x1, 0, xe, 46, 46, 17, 0, false, lo, hi));
+    assert.ok(cl >= lo - 6 && ch <= hi + 2, `narrow [${lo}, ${hi}]: x runs ${cl.toFixed(2)}..${ch.toFixed(2)}`);
+  }
+  // a target near the start of the plot: the arrival is cut to keep the
+  // curve inside; within a few pixels of the start it stops at 30px and
+  // dips a little left of the plot rather than turn the arrowhead off it
+  const near = curve(150, 0, 160, 46, 46, 17, 0, false, 150, 800);
+  assert.ok(xExtent(near)[0] >= 150 - 0.05 && near[6] - near[4] < 46 && arrowTurn(near, 8) < 20, `near the start: ${near}`);
+  const start = curve(150, 0, 152, 46, 46, 17, 0, false, 150, 800);
+  assert.equal(start[6] - start[4], 30);
+  assert.ok(xExtent(start)[0] >= 150 - 6 && arrowTurn(start, 8) < 45, `at the start: ${xExtent(start)[0]}, ${arrowTurn(start, 8)}`);
   // a backward edge: its departure's control point stops at the plot's left
   // edge; elsewhere it is unchanged
   for (const [x1, x2] of [[170, 160], [300, 155], [200, 150]]) {
@@ -315,7 +335,7 @@ test('every dependency arrow the renderer draws stays within the plot', () => {
         const [lo, hi] = xExtent(c);
         const where = `${f} ${JSON.stringify(opts)}: ${m[2]} runs ${lo.toFixed(1)}..${hi.toFixed(1)}`;
         assert.ok(hi <= x1 + 1, `${where}, plot ends at ${x1}`);
-        assert.ok(lo >= 150 - 1, `${where}, plot starts at 150`);
+        assert.ok(lo >= 150 - 6, `${where}, plot starts at 150`);
         edges++;
       }
     }
