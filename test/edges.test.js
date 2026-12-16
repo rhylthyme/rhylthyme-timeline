@@ -84,28 +84,36 @@ test('_depEdgeCurve: every hop curves visibly, without loops or overshoot', () =
         const minDev = p === h && dx >= 0 ? 2.5 : 3;
         assert.ok(deviation(c) >= minDev, `${where}: ${deviation(c).toFixed(2)}px off the chord`);
         assert.ok(monotone(c, 1), `${where}: y doubles back`);
-        if (dx >= 40) assert.ok(monotone(c, 0), `${where}: x doubles back`);
+        // a run long enough for its 0.6 reach never doubles back in x; a
+        // shorter one keeps the minimum reach and swings out as an S
+        if (dx >= 0 && Math.abs(c[2] - c[0] - 0.6 * (c[6] - c[0])) < 1e-9) assert.ok(monotone(c, 0), `${where}: x doubles back`);
         const dir = Math.sign(dy);
         // ends: forward at the bar end / (target start - inset) on the centre
-        // lines; otherwise the facing edges (or the barrier's point)
+        // lines; backward the facing edges (or the barrier's point)
         assert.equal(c[0], x1);
-        if (dx >= 40) {
+        if (dx >= 0) {
           assert.deepEqual([c[1], c[6], c[7]], [y1, x2 - inset, y2]);
         } else {
           assert.equal(c[1], y1 + dir * half);
           assert.deepEqual([c[6], c[7]], toCentre ? [x2 - inset, y2] : [x2, y2 - dir * half]);
         }
-        // the arrowhead follows the end tangent: rightward into the start of
-        // a forward hop, straight down (up) into it on a drop, and the curve
+        // the arrowhead follows the end tangent: a forward hop leaves level
+        // to the right and arrives level from the left (an S), a backward
+        // one heads straight down (up) into the target row, and the curve
         // runs that way under the arrowhead (8px) instead of hooking back
         const tx = c[6] - c[4], ty = c[7] - c[5];
-        if (dx >= 40) assert.ok(tx > 0 && ty === 0, `${where}: end tangent points right`);
-        else assert.ok(tx === 0 && ty * dir > 0, `${where}: end tangent heads into the target row`);
+        if (dx >= 0) {
+          assert.ok(tx > 0 && ty === 0, `${where}: end tangent points right`);
+          assert.ok(c[2] > c[0] && c[3] === c[1], `${where}: leaves level, to the right`);
+        } else assert.ok(tx === 0 && ty * dir > 0, `${where}: end tangent heads into the target row`);
         assert.ok(arrowTurn(c, 8) < 85, `${where}: arrowhead turned ${arrowTurn(c, 8).toFixed(0)} degrees off the curve`);
+        // an S swings past its ends by about 0.3 of its reach; a backward
+        // edge stays within half a row of its ends
+        const slack = dx >= 0 ? 0.3 * (c[2] - c[0]) : 0;
         for (let i = 0; i <= 100; i++) {
           const [x, y] = at(c, i / 100);
           assert.ok(y >= Math.min(c[1], c[7]) - 1e-6 && y <= Math.max(c[1], c[7]) + 1e-6, `${where}: y overshoots`);
-          assert.ok(x >= Math.min(x1, c[6]) - 0.5 * h && x <= Math.max(x1, c[6]) + 1e-6, `${where}: x overshoots`);
+          assert.ok(x >= Math.min(x1, c[6]) - (dx >= 0 ? slack : 0.5 * h) && x <= Math.max(x1, c[6]) + slack + 1e-6, `${where}: x overshoots`);
         }
       }
     }
@@ -153,9 +161,47 @@ test('_depEdgeCurve: a backward (negative offset) hop is an arc however long it 
       }
     }
   }
-  // continuous with the near-vertical curl at dx = 0
-  const c0 = curve(300, 100, 300, 146, 46, 17, 3, false), c1 = curve(300, 100, 299.999, 146, 46, 17, 3, false);
-  c0.forEach((v, n) => assert.ok(Math.abs(v - c1[n]) < 0.01, `control ${n}: ${v} vs ${c1[n]}`));
+  // just behind dx = 0 it is the curl into the target's top edge
+  const c1 = curve(300, 100, 299.999, 146, 46, 17, 3, false);
+  assert.equal(c1[1], 117);
+  assert.equal(c1[7], 129);
+  assert.equal(c1[4], c1[6]);
+});
+
+test('_depEdgeCurve: a short or vertical forward hop is an S, level at both ends', () => {
+  // The source ends where (or just before) the dependent step starts, one
+  // or more rows down or up: the edge still leaves the source's end to the
+  // right and enters the target's start from the left on the centre lines,
+  // swinging out between them, instead of dropping through the gap.
+  for (const [dx, dy] of [[0, 46], [4, 46], [20, 46], [0, -46], [0, 138], [39, 92]]) {
+    const c = curve(590, 83, 590 + dx, 83 + dy, 46, 17, 3, false);
+    const where = `dx=${dx} dy=${dy}`;
+    assert.deepEqual([c[0], c[1], c[6], c[7]], [590, 83, 590 + dx - 3, 83 + dy], `${where}: centre line to centre line`);
+    assert.ok(c[3] === c[1] && c[5] === c[7], `${where}: both tangents level`);
+    const reach = c[2] - c[0];
+    assert.ok(reach >= 20 && Math.abs(reach - (c[6] - c[4])) < 1e-9, `${where}: reach ${reach} at both ends`);
+    // an S: x runs right, back left, then right again into the target
+    assert.ok(!monotone(c, 0) || dx >= 20, `${where}: no S`);
+    assert.ok(monotone(c, 1), `${where}: y doubles back`);
+  }
+  // continuous across dx = 0 and into the long-hop reach of 0.6 dx
+  const a = curve(300, 100, 300, 146, 46, 17, 3, false), b = curve(300, 100, 300.001, 146, 46, 17, 3, false);
+  a.forEach((v, n) => assert.ok(Math.abs(v - b[n]) < 0.01, `control ${n}: ${v} vs ${b[n]}`));
+  const long = curve(0, 0, 400, 46, 46, 17, 3, false);
+  assert.ok(Math.abs(long[2] - 0.6 * 397) < 1e-9);
+});
+
+test('the legend\'s dependency key is the S, with its arrowhead at the far end', () => {
+  const program = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'programs', 'breakfast_schedule.json'), 'utf8'));
+  for (const style of ['web', 'publication', 'classic']) {
+    const svg = R.renderTimelineSvg(program, { style, legend: style === 'classic' ? true : { items: ['dependency'] } });
+    const key = style === 'classic'
+      ? svg.slice(svg.lastIndexOf('<g transform="translate(', svg.indexOf('>dependency</text>')), svg.indexOf('>dependency</text>'))
+      : (svg.match(/<g class="rt-legend-item" data-key="dependency">[\s\S]*?<\/text><\/g>/) || [''])[0];
+    assert.ok(key.includes('d="M0,-4 C5.5,-4 3.5,3 9.5,3"'), `${style}: the key is the S`);
+    assert.ok(key.includes('d="M8.5,0.5 L13,3 L8.5,5.5 z"'), `${style}: arrowhead at the bottom right, pointing right`);
+    assert.ok(!key.includes('marker-end'), `${style}: no chart-sized marker on the key`);
+  }
 });
 
 test('_depEdgeCurve: a long hop has no straight middle; a same-row hop arches', () => {

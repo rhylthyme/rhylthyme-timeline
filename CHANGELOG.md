@@ -3,6 +3,33 @@
 All notable changes to this package are documented here. The format follows
 Keep a Changelog; versions follow SemVer.
 
+## [Unreleased]
+
+### Changed
+- **Every forward dependency arrow is an S, level at both ends.** An arrow
+  whose dependent starts where (or less than 40px after) its reference
+  ends used to leave the source bar's bottom edge and drop into the
+  dependent's top edge. Every forward hop (`dx >= 0`) now leaves the
+  source bar's end to the right and enters the dependent's start from the
+  left, on the bars' centre lines, with horizontal tangents at both ends.
+  The control reach is `max(0.6 * dx, clamp(|dy| / 2, 20, 60))`: 0.6 of a
+  long run as before, and enough on a short or vertical hop that it still
+  leaves and arrives level, swinging out between the rows by about 0.3 of
+  the reach. A backward hop (a negative offset) keeps its arc through the
+  gap between the bars: an S would run back along the source row through
+  its bars. The player's `crossTrackDepPath` (`player/template.html`,
+  exported from rhylthyme-server's `web_visualizer.py`) follows the same
+  rule, and `test/fixtures/python-player-html.json` was regenerated from
+  the server side with it.
+- **The legend's dependency key is that S, with its arrowhead at the far
+  end.** The key drew a rising curve under the chart's full-size 8px
+  arrowhead, which swamped the 14px glyph so that the line ran into the
+  arrowhead's corner and read as a flag pointing back. The key (and the
+  negative-offset and in-flight keys, dashed) now drops from the top left
+  and runs level into a small arrowhead of its own at the bottom right, in
+  every style, the classic one-line key included. The render snapshots
+  were regenerated for both changes.
+
 ## [2.0.0-beta.9] - 2026-12-09
 
 ### Changed
