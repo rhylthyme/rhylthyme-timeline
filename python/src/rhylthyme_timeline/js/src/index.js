@@ -785,7 +785,7 @@
   //   forward (dx >= 0): an S that leaves the source bar's end to the
   //     right and arrives at the target's start from the left, both
   //     tangents horizontal on the bars' centre lines, control reach
-  //     max(0.6 * dx, clamp(|dy| / 2, 20, 60)): 0.6 of a long run (never
+  //     max(0.6 * dx, clamp(|dy|, 40, 120)): 0.6 of a long run (never
   //     capped, so a long edge has no straight middle), and enough on a
   //     short or vertical hop that it still leaves and arrives level, its
   //     middle swinging past both ends by about 0.3 of the reach;
@@ -818,7 +818,7 @@
     }
     if (dx >= 0) {
       var xe = x2 - inset;
-      var reach = Math.max(0.6 * (xe - x1), Math.min(60, Math.max(20, Math.abs(y2 - y1) / 2)));
+      var reach = Math.max(0.6 * (xe - x1), Math.min(120, Math.max(40, Math.abs(y2 - y1))));
       return [x1, y1, x1 + reach, y1, xe - reach, y2, xe, y2];
     }
     var dir = y2 > y1 ? 1 : -1;
