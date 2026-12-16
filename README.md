@@ -407,8 +407,8 @@ Point it at your own program JSON to render that instead; the
 
 #### Looks, palettes and the legend
 
-The default drawing is unchanged from earlier versions (and pinned byte for
-byte by the tests). Two more looks are opt-in with `style`:
+The default drawing is pinned byte for byte by the tests, and changes only
+where CHANGELOG.md says it does. Two more looks are opt-in with `style`:
 
 | `style` | For | What changes |
 |---|---|---|

@@ -777,32 +777,33 @@
   // points [x0, y0, c1x, c1y, c2x, c2y, x3, y3]. (x1, y1) is the anchor on
   // the source bar (its end) and (x2, y2) the start of the dependent bar,
   // both on bar centre lines; h is the row height and half the distance
-  // from a bar's centre line to the edge the near-vertical route leaves or
+  // from a bar's centre line to the edge the backward route leaves or
   // enters by. inset pulls the end left of x2 (room for an arrowhead or a
-  // barrier's convergence point); toCentre ends the near-vertical route on
+  // barrier's convergence point); toCentre ends the backward route on
   // the centre line at x2 - inset instead of on the target's edge at x2.
-  // Every edge curves along its whole length, and nothing loops:
-  //   forward (dx >= 40): leave right, arrive from the left, both tangents
-  //     horizontal, control reach 0.6 * dx (never capped, so a long edge
-  //     has no straight middle);
-  //   near-vertical or backward (dx < 40): leave the bar's bottom/top edge,
-  //     enter the target's top/bottom edge, vertical control reach
-  //     k = gap/2 + min(gap, h/2)/4 (3/4 of a thin gap, about half a tall
-  //     one; y stays monotone: no loop, no overshoot), the departure's
-  //     control point pushed left by a bow
-  //     min(0.6h, max(10, gap/2)) * clamp(1 - dx/80, 0.5, 1) and the
-  //     arrival's straight above (below) the target start, so a hop
-  //     straight down is a gentle curl, not a line, and every arrowhead
-  //     points down (up) into the target start;
-  //   backward (dx < 0, a step that starts before its reference ends): the
-  //     same, blended over the first 80px of |dx| (s = min(1, -dx/80)) into
-  //     an arc that bows away from the chord: the departure's control
-  //     point also reaches 0.5 * |dx| left at 0.15 of the gap, the
-  //     arrival's sits 0.85 of the gap above (below) the target start. It
-  //     runs under the source bar, then drops into the target: about 0.45
-  //     of the gap off the chord however long the edge is. (The gap between
-  //     the two facing bar edges is the only free corridor, so a backward
-  //     edge between adjacent rows cannot bow more without crossing them.)
+  // Every edge curves along its whole length:
+  //   forward (dx >= 0): an S that leaves the source bar's end to the
+  //     right and arrives at the target's start from the left, both
+  //     tangents horizontal on the bars' centre lines, control reach
+  //     max(0.6 * dx, clamp(|dy| / 2, 20, 60)): 0.6 of a long run (never
+  //     capped, so a long edge has no straight middle), and enough on a
+  //     short or vertical hop that it still leaves and arrives level, its
+  //     middle swinging past both ends by about 0.3 of the reach;
+  //   backward (dx < 0, a step that starts before its reference ends): no
+  //     S, which would have to run back along the source row through its
+  //     bars. It leaves the bar's bottom/top edge and enters the target's
+  //     top/bottom edge through the gap between them, the only free
+  //     corridor between adjacent rows (y stays monotone: no loop, no
+  //     overshoot). Just behind dx = 0 it is a curl: vertical control reach
+  //     k = gap/2 + min(gap, h/2)/4, the departure's control point pushed
+  //     left by a bow min(0.6h, max(10, gap/2)), the arrival's straight
+  //     above (below) the target start, so the arrowhead points down (up)
+  //     into it. Over the first 80px of |dx| (s = min(1, -dx/80)) that
+  //     blends into an arc bowing away from the chord: the departure's
+  //     control point also reaches 0.5 * |dx| left at 0.15 of the gap, the
+  //     arrival's sits 0.85 of the gap above (below) the target start, so
+  //     the edge runs under the source bar, then drops into the target,
+  //     about 0.45 of the gap off the chord however long it is.
   //   same row (only an in-flight gate can be): an arch over the bars.
   // The web player's crossTrackDepPath (rhylthyme-server web_visualizer.py,
   // player/template.html here) is this function with half = max(4, h/2 - 5).
@@ -815,8 +816,9 @@
       var sx = (xs - x1) * 0.25;
       return [x1, top, x1 + sx, top - lift, xs - sx, top - lift, xs, top];
     }
-    if (dx >= 40) {
-      var xe = x2 - inset, reach = 0.6 * (xe - x1);
+    if (dx >= 0) {
+      var xe = x2 - inset;
+      var reach = Math.max(0.6 * (xe - x1), Math.min(60, Math.max(20, Math.abs(y2 - y1) / 2)));
       return [x1, y1, x1 + reach, y1, xe - reach, y2, xe, y2];
     }
     var dir = y2 > y1 ? 1 : -1;
@@ -990,6 +992,16 @@
   }
 
   // Dark ink on light bars, white on dark ones (WCAG relative luminance).
+  // The legend's dependency key, about 14 x 10 around (0, 0): the S a
+  // dependency edge draws, leaving level at the top left and arriving level
+  // at the bottom right into a small arrowhead of its own. dash makes it the
+  // negative-offset or in-flight key.
+  function depKeyGlyph(color, width, dash) {
+    return '<path d="M0,-4 C5.5,-4 3.5,3 9.5,3" fill="none" stroke="' + color + '" stroke-width="' + width + '"'
+      + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>'
+      + '<path d="M8.5,0.5 L13,3 L8.5,5.5 z" fill="' + color + '"/>';
+  }
+
   function inkOn(hex) {
     var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
     if (!m) return '#ffffff';
@@ -1636,8 +1648,8 @@
         parts.push('<text x="' + (x + 20) + '" y="' + (ly + 4) + '" font-size="10" fill="#4b5563">' + esc(label) + '</text>');
         return x + 20 + label.length * 5.2 + 16;
       }
-      lx = key(lx, function (x, y) { return '<path d="M' + x + ',' + (y + 4) + ' C' + (x + 8) + ',' + (y + 4) + ' ' + (x + 6) + ',' + (y - 4) + ' ' + (x + 14) + ',' + (y - 4) + '" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#rt-arrow)"/>'; }, 'dependency');
-      lx = key(lx, function (x, y) { return '<path d="M' + x + ',' + (y + 4) + ' C' + (x + 8) + ',' + (y + 4) + ' ' + (x + 6) + ',' + (y - 4) + ' ' + (x + 14) + ',' + (y - 4) + '" fill="none" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#rt-arrow)"/>'; }, 'negative offset');
+      lx = key(lx, function (x, y) { return '<g transform="translate(' + x + ',' + y + ')">' + depKeyGlyph('#6b7280', 1.5, null) + '</g>'; }, 'dependency');
+      lx = key(lx, function (x, y) { return '<g transform="translate(' + x + ',' + y + ')">' + depKeyGlyph('#6b7280', 1.5, '5,4') + '</g>'; }, 'negative offset');
       lx = key(lx, function (x, y) { return '<rect x="' + x + '" y="' + (y - 6) + '" width="14" height="12" fill="#9ca3af" stroke="#111827" stroke-width="1.2" stroke-dasharray="4,2" rx="2"/>'; }, 'indefinite');
       lx = key(lx, function (x, y) { return '<rect x="' + x + '" y="' + (y - 6) + '" width="7" height="12" fill="#9ca3af" rx="2"/><rect x="' + (x + 7) + '" y="' + (y - 6) + '" width="7" height="12" fill="#9ca3af" opacity="0.3" rx="2"/>'; }, 'variable');
       lx = key(lx, function (x, y) { return '<path d="M' + x + ',' + (y - 6) + ' l9,6 l-9,6 z" fill="#ffffff" stroke="#111827" stroke-width="1"/>'; }, 'manual');
@@ -1645,7 +1657,7 @@
         lx = key(lx, function (x, y) { return '<path d="M' + x + ',' + (y - 5) + ' L' + (x + 7) + ',' + y + ' M' + x + ',' + (y + 5) + ' L' + (x + 7) + ',' + y + ' M' + (x + 7) + ',' + y + ' L' + (x + 14) + ',' + y + '" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#rt-arrow)"/><line x1="' + (x + 9) + '" y1="' + (y - 6) + '" x2="' + (x + 9) + '" y2="' + (y + 6) + '" stroke="#374151" stroke-width="2.5"/>'; }, 'barrier (all instances)');
       }
       if (arrows && inflightCount > 0) {
-        lx = key(lx, function (x, y) { return '<path d="M' + x + ',' + (y + 4) + ' C' + (x + 8) + ',' + (y + 4) + ' ' + (x + 6) + ',' + (y - 4) + ' ' + (x + 14) + ',' + (y - 4) + '" fill="none" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="1.5,3" marker-end="url(#rt-arrow)"/>'; }, 'in-flight limit');
+        lx = key(lx, function (x, y) { return '<g transform="translate(' + x + ',' + y + ')">' + depKeyGlyph('#6b7280', 1.5, '1.5,3') + '</g>'; }, 'in-flight limit');
       }
       if (baseline) {
         lx = key(lx, function (x, y) { return '<rect x="' + x + '" y="' + (y - 3) + '" width="14" height="7" fill="#9ca3af" opacity="0.35" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3,2" rx="2"/>'; }, 'planned');
@@ -1680,10 +1692,7 @@
         ['dependency', 'negative-offset', 'indefinite', 'variable', 'manual', 'barrier', 'barrier-any', 'in-flight'],
         baseline ? ['planned', 'late', 'early', 'on-time'] : []);
       var grey = '#9ca3af', ink2 = classic ? '#111827' : look.axis;
-      var curve = function (dash) {
-        return '<path d="M0,4 C8,4 6,-4 14,-4" fill="none" stroke="' + C.arrow + '" stroke-width="' + AW + '"'
-          + (dash ? ' stroke-dasharray="' + dash + '"' : '') + ' marker-end="url(#rt-arrow)"/>';
-      };
+      var curve = function (dash) { return depKeyGlyph(C.arrow, AW, dash); };
       var swatch = function (fill) { return '<rect x="0" y="-6" width="14" height="12" fill="' + fill + '" rx="2"/>'; };
       var barrierGlyph = function (any) {
         return '<path d="M0,-5 L7,0 M0,5 L7,0 M7,0 L14,0" fill="none" stroke="' + C.arrow + '" stroke-width="' + AW + '" marker-end="url(#rt-arrow)"/>'
